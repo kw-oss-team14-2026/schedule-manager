@@ -13,12 +13,12 @@
         if(event.reminderEnabled===false||extra.reminderEnabled===false)continue;
         if(typeof event.start==='string'&&!event.start.includes('T'))continue;
         const start=new Date(event.start).getTime(),remaining=start-current;
-        if(!Number.isFinite(start)||remaining<=0||remaining>86400000)continue;
-        const stage=remaining<=3600000?'hour':'day';
+        if(!Number.isFinite(start)||remaining<=0||remaining>3600000)continue;
+        const stage=remaining<=600000?'ten':'hour';
         const eventKey=JSON.stringify([String(event.id),start]);
         const record=sent[eventKey]||{};
-        if(record.hour||(stage==='day'&&record.day))continue;
-        const message=stage==='hour'?'1시간 이내에 시작하는 일정입니다.':'24시간 이내에 시작하는 일정입니다.';
+        if(record.ten||(stage==='hour'&&record.hour))continue;
+        const message=stage==='ten'?'10분 이내에 시작하는 일정입니다.':'1시간 이내에 시작하는 일정입니다.';
         onNotify({id:String(event.id),title:String(event.title||'제목 없는 일정'),start,stage,message,userId:user});
         sent[eventKey]={...record,[stage]:true,start};
       }
@@ -28,7 +28,7 @@
     return {check,stop,setUser(id){
       stop();user=id==null?null:String(id);sent={};
       if(user===null)return;
-      key='campus-reminders-v2:'+user;
+      key='campus-reminders-v3:'+user;
       try{const value=JSON.parse(storage?.getItem(key)||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))sent=value;}catch(_){}
       check();timer=setInterval(check,intervalMs);
     }};
