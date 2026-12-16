@@ -81,6 +81,7 @@ router.get("/",requireAuth, async (req, res) => {
         const [rows] = await pool.execute(
             `SELECT
                 schedule_id,
+                user_id,
                 title,
                 DATE_FORMAT(start_at, '%Y-%m-%dT%H:%i:%s') AS start_at,
                 DATE_FORMAT(end_at, '%Y-%m-%dT%H:%i:%s') AS end_at,
