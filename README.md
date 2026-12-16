@@ -44,10 +44,13 @@
 - [x] 전체 참여자의 공통 빈 시간 계산 및 초록색 시각화
 
 ### 일정 검색 및 일정 알림
-- [ ] 일정 검색 기능 통합 및 검증
-- [ ] 일정 시작 시각 기반 알림 기능 통합 및 검증
+- [x] 내 일정 제목 부분 검색 및 날짜순 정렬
+- [x] 검색 결과 선택 시 달력 이동 및 일정 목록 갱신
+- [x] 일정 변경 시 검색 결과 자동 갱신
+- [x] 일정 시작 1시간 및 10분 이내 알림 (페이지가 열린 동안)
+- [x] 사용자별 알림 기록 및 팝업 표시
 
-> 개발 현황 기준: 2026-11-26, `feat/schedule-sharing` 브랜치. 체크 표시는 코드 구현 기준이며 전체 통합 테스트 완료를 의미하지 않습니다. 검색 및 일정 알림은 중간보고서 기준 개별 기능 코드가 작성되었으나 현재 통합 상태는 미확인입니다. 공유방 초대 알림과 일정 시작 알림은 별개입니다.
+> 개발 현황 기준: 2026-12-16, 통합 브랜치. 팀장의 로컬 수동 테스트 24개 항목 통과 보고를 반영했습니다. 자동화 테스트 및 운영 환경 검증은 별도입니다.
 
 ## 3. 기술 스택
 
@@ -68,6 +71,7 @@
 ```text
 schedule-manager/
 ├── index.html
+├── search.js
 ├── login.html
 ├── signup.html
 ├── share-room.html
@@ -77,6 +81,8 @@ schedule-manager/
 │   └── share-room.css
 ├── js/
 │   ├── friends.js
+│   ├── notifications.js
+│   ├── reminder-panel.js
 │   ├── sharing.js
 │   └── share-room.js
 ├── backend/
@@ -101,7 +107,7 @@ schedule-manager/
 └── README.md
 ```
 
-위 구조는 주요 파일 기준이며 다른 기능 브랜치의 파일은 통합 후 추가될 수 있습니다.
+위 구조는 통합된 주요 파일 기준입니다.
 
 ### 백엔드 파일별 역할
 
@@ -208,15 +214,7 @@ git clone https://github.com/kw-oss-team14-2026/schedule-manager.git
 cd schedule-manager
 ```
 
-일정 공유까지 구현된 개발 브랜치를 확인하려면 다음 명령을 실행합니다.
-
-```bash
-git fetch origin
-git switch feat/schedule-sharing
-git pull --ff-only origin feat/schedule-sharing
-```
-
-기존 작업이 있다면 먼저 커밋하거나 백업합니다. 위 명령은 main에 병합하는 명령이 아닙니다.
+최종 통합 코드는 main 브랜치에서 사용합니다. 기존 작업이 있다면 먼저 커밋하거나 백업한 후 `git switch main` 및 `git pull --ff-only origin main`을 실행합니다.
 
 ### 6-3. 패키지 설치
 
@@ -245,14 +243,21 @@ backend 폴더의 .env.example을 참고하여
 ```env
 DB_HOST=localhost
 DB_PORT=3306
-DB_USER=root
+DB_USER=schedule_app
 DB_PASSWORD=your_mysql_password
 DB_NAME=login_test_db
 PORT=3000
 SESSION_SECRET=your_session_secret
 ```
 
-DB_PASSWORD와 SESSION_SECRET은 자신의 환경에 맞게 설정합니다.
+DB_PASSWORD와 SESSION_SECRET은 자신의 환경에 맞게 설정합니다. 전용 DB 계정이 없다면 MySQL 관리자 계정으로 아래 SQL을 실행합니다 (예시 비밀번호는 실제 강한 비밀번호로 교체).
+
+```sql
+CREATE USER IF NOT EXISTS 'schedule_app'@'localhost' IDENTIFIED BY 'replace_with_strong_password';
+GRANT SELECT, INSERT, UPDATE, DELETE ON login_test_db.* TO 'schedule_app'@'localhost';
+```
+
+기존 계정이 있다면 해당 계정의 실제 비밀번호를 사용합니다. 로컬 테스트에서 기존 root 계정을 사용할 수도 있지만 운영 환경에서는 전용 계정을 권장합니다. `.env` 수정 후 서버를 재시작합니다.
 
 .env 파일에는 민감한 정보가 포함되므로
 GitHub에 업로드하지 않습니다.
@@ -377,7 +382,7 @@ GET /api/sharing/rooms/1/schedules?start=2026-11-22T00:00&end=2026-11-29T00:00
 
 ## 11. 팀 통합 및 테스트
 
-- 기능 브랜치에서 작업하고 PR 및 코드 리뷰 후 병합합니다. 중간보고서의 협업 기준은 최소 1명 승인입니다.
+- 기능 브랜치에서 작업하고 통합 브랜치에서 검증 후 PR로 병합합니다. 중간보고서의 협업 기준은 최소 1명 승인이나, 이번 최종 병합은 팀장 요청에 따라 별도 팀원 승인 없이 진행합니다(저장소 보호 규칙이 허용하는 경우).
 - 검색 및 일정 알림 기능은 기존 로그인 세션과 `/api/schedules`의 실제 DB 데이터에 연결합니다.
 - `index.html`의 캘린더 초기화, 로그인 상태 처리, 일정 CRUD 및 친구/공유 UI를 보존하며 충돌을 해결합니다.
 - 일정 제목, `schedule_id`, `start_at`, `end_at`, `color` 등 기존 API 필드와 날짜 형식을 유지합니다.
@@ -386,19 +391,25 @@ GET /api/sharing/rooms/1/schedules?start=2026-11-22T00:00&end=2026-11-29T00:00
 
 ### 통합 테스트 체크리스트
 
-- [ ] 회원가입, 로그인, 로그아웃 및 인증 오류 처리
-- [ ] 일정 CRUD 및 새로고침 후 데이터 유지
+팀장이 2026-12-16 로컬 환경에서 실시한 24개 수동 테스트는 모두 통과한 것으로 보고되었습니다. 아래 미체크 항목은 해당 묶음 전체가 검증되었다고 확인되지 않은 추가 검증 항목입니다.
+
+- [x] 친구 검색, 요청 및 수락
+- [x] 공유방 생성, 친구 초대 및 공유 일정 확인
+- [x] 제목 전체·부분 검색, 대소문자 무시, 날짜 이동, 결과 없음 및 수정·삭제 반영
+- [x] 1시간·10분 알림 및 삭제 일정 알림 제거
+
+- [x] 회원가입, 로그인, 로그아웃 및 중복 아이디·잘못된 비밀번호 오류 처리
+- [x] 일정 CRUD 및 새로고침 후 데이터 유지
 - [ ] 친구 요청, 수락, 거절 및 삭제
 - [ ] 공유방 생성, 초대 배지, 수락, 거절 및 나가기
 - [ ] 참여자별 실제 일정, 주간 이동 및 공통 빈 시간 표시
 - [ ] 미수락 회원 및 비회원의 공유방 접근 차단
-- [ ] 검색 및 일정 알림의 실제 일정 데이터 연동
+- [x] 검색 및 일정 알림의 실제 일정 데이터 연동
 - [ ] 브라우저 콘솔 오류 및 기능 간 충돌 확인
 
 ## 12. 향후 개발 계획
 
-- 일정 검색 및 일정 알림 기능 통합
-- 전체 기능 통합 테스트 및 UI 개선
+- 추가 회귀 테스트 및 UI 개선
 - 정적 파일 제공 범위 제한 (backend 디렉터리 및 민감 파일 노출 방지)
 - 운영 환경용 세션 저장소, HTTPS 및 쿠키 보안 설정 검토
 - 일정 조회 기간 제한 등 API 안정성 보완
